@@ -105,7 +105,7 @@ userSchema.path('email').validate(async function (v: string) {
 	return foundUserWithEmail === null || foundUserWithEmail === undefined
 }, 'Email is already in use')
 
-userSchema.pre('save', async function (next) {
+userSchema.pre('save', async function () {
 	this._wasNew = this.isNew
 	if (this.isModified('password')) {
 		logger.debug(`User ID ${this.id}: Hashing password`)
@@ -114,7 +114,6 @@ userSchema.pre('save', async function (next) {
 	if (this.accessToken === undefined) {
 		this.accessToken = await generateUniqueAccessToken()
 	}
-	next()
 })
 
 userSchema.methods.generateAccessToken = async function (this: IUser) {

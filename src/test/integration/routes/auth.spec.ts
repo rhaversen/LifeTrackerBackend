@@ -39,7 +39,7 @@ describe('POST /v1/auth/login-local', function () {
 		// Log the user in to get a token
 		const res = await agent.post('/api/v1/auth/login-local').send(userFields)
 
-		const cookie = res.headers['set-cookie'].find((cookie: string) => cookie.includes('connect.sid'))
+		const cookie = (res.headers['set-cookie'] as unknown as string[]).find((cookie: string) => cookie.includes('connect.sid'))
 		expect(cookie).to.be.a('string')
 	})
 
@@ -57,8 +57,8 @@ describe('POST /v1/auth/login-local', function () {
 		// Log the user in to get a token
 		const res = await agent.post('/api/v1/auth/login-local').send(userFields)
 
-		const cookie = res.headers['set-cookie'].find((cookie: string) => cookie.includes('connect.sid'))
-		const encodedCookieValue = cookie.split(';')[0].split('=')[1]
+		const cookie = (res.headers['set-cookie'] as unknown as string[]).find((cookie: string) => cookie.includes('connect.sid'))
+		const encodedCookieValue = cookie!.split(';')[0].split('=')[1]
 		const signedAndEncodedSessionId = encodedCookieValue.split('.')[0] as string
 		const cookieSessionId = decodeURIComponent(signedAndEncodedSessionId).substring(2)
 
@@ -98,7 +98,7 @@ describe('POST /v1/auth/login-local', function () {
 		// Log the user in to get a token
 		const res = await agent.post('/api/v1/auth/login-local').send(userFields)
 
-		const cookie = res.headers['set-cookie'].find((cookie: string) => cookie.includes('connect.sid'))
+		const cookie = (res.headers['set-cookie'] as unknown as string[]).find((cookie: string) => cookie.includes('connect.sid'))
 		expect(cookie).to.include('HttpOnly')
 	})
 
@@ -106,7 +106,7 @@ describe('POST /v1/auth/login-local', function () {
 		// Log the user in to get a token
 		const res = await agent.post('/api/v1/auth/login-local').send(userFields)
 
-		const cookie = res.headers['set-cookie'].find((cookie: string) => cookie.includes('connect.sid'))
+		const cookie = (res.headers['set-cookie'] as unknown as string[]).find((cookie: string) => cookie.includes('connect.sid'))
 		expect(cookie).to.include('Path=/')
 	})
 
@@ -114,7 +114,7 @@ describe('POST /v1/auth/login-local', function () {
 		// Log the user in to get a token
 		const res = await agent.post('/api/v1/auth/login-local').send(userFields)
 
-		const cookie = res.headers['set-cookie'].find((cookie: string) => cookie.includes('connect.sid'))
+		const cookie = (res.headers['set-cookie'] as unknown as string[]).find((cookie: string) => cookie.includes('connect.sid'))
 		expect(cookie).to.not.include('Max-Age')
 	})
 
@@ -177,7 +177,7 @@ describe('POST /v1/auth/login-local with stayLoggedIn', function () {
 
 		expect(res).to.have.status(200)
 
-		const cookie = res.headers['set-cookie'].find((cookie: string) => cookie.includes('connect.sid'))
+		const cookie = (res.headers['set-cookie'] as unknown as string[]).find((cookie: string) => cookie.includes('connect.sid'))
 		expect(cookie).to.include('Expires')
 	})
 
@@ -189,7 +189,7 @@ describe('POST /v1/auth/login-local with stayLoggedIn', function () {
 
 		expect(res).to.have.status(200)
 
-		const cookie = res.headers['set-cookie'].find((cookie: string) => cookie.includes('connect.sid'))
+		const cookie = (res.headers['set-cookie'] as unknown as string[]).find((cookie: string) => cookie.includes('connect.sid'))
 		const expiryDate = new Date(Date.now() + sessionExpiry)
 		expect(cookie).to.include(`Expires=${expiryDate.toUTCString()}`)
 	})
@@ -289,7 +289,7 @@ describe('POST /v1/auth/logout', function () {
 
 		// Check if the cookie header is defined and look for the 'connect.sid' cookie
 		// eslint-disable-next-line @typescript-eslint/strict-boolean-expressions
-		const cookies = res.headers['set-cookie'] || []
+		const cookies = (res.headers['set-cookie'] as unknown as string[]) || []
 		const sidCookie = cookies.find((cookie: string) => cookie.includes('connect.sid'))
 
 		// eslint-disable-next-line @typescript-eslint/no-unused-expressions

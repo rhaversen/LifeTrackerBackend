@@ -59,14 +59,13 @@ trackSchema.index({ userId: 1 })
 trackSchema.index({ trackName: 1 })
 trackSchema.index({ date: -1 })
 
-trackSchema.pre('save', function (next) {
+trackSchema.pre('save', function () {
 	this._wasNew = this.isNew
 	if (this.isNew) {
 		logger.debug(`Saving new track: "${this.trackName}"`)
 	} else {
 		logger.debug(`Saving updated track: ID ${this.id}, "${this.trackName}"`)
 	}
-	next()
 })
 
 const TrackModel = model<ITrack>('Track', trackSchema)

@@ -6,7 +6,7 @@ import { type Server } from 'http'
 
 import * as Sentry from '@sentry/node'
 import * as chai from 'chai'
-import chaiHttp from 'chai-http'
+import chaiHttp, { request as chaiRequest } from 'chai-http'
 import type MongoStore from 'connect-mongo'
 import { before, beforeEach, afterEach, after } from 'mocha'
 import mongoose from 'mongoose'
@@ -23,7 +23,7 @@ process.env.CSRF_TOKEN = 'TEST_CSRF_TOKEN'
 
 const chaiHttpObject = chai.use(chaiHttp)
 let app: { server: Server, sessionStore: MongoStore }
-let chaiAppAgent: ChaiHttp.Agent
+let chaiAppAgent: ReturnType<typeof chaiRequest.execute>
 
 const cleanDatabase = async function (): Promise<void> {
 	// /////////////////////////////////////////////
@@ -54,7 +54,7 @@ before(async function () {
 })
 
 beforeEach(async function () {
-	chaiAppAgent = chaiHttpObject.request(app.server).keepOpen()
+	chaiAppAgent = chaiRequest.execute(app.server).keepOpen()
 })
 
 afterEach(async function () {
