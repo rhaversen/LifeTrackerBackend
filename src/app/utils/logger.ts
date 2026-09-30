@@ -1,12 +1,21 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { dirname, join } from 'path'
 import { fileURLToPath } from 'url'
 
 import { Logtail } from '@logtail/node'
 import { createLogger, format as _format, transports as _transports } from 'winston'
 
+const { BETTERSTACK_LOG_TOKEN, BETTERSTACK_INGESTING_HOST } = process.env as Record<string, string>
+
 const _filename = fileURLToPath(import.meta.url)
 const _dirname = dirname(_filename)
 const logDirectory = join(_dirname, (['production', 'staging'].includes(process.env.NODE_ENV ?? '') ? './logs/' : '../../logs/'))
+const logLevel = {
+	development: 'silly',
+	production: 'info',
+	staging: 'info',
+	test: 'debug'
+}
 
 const winstonLogger = createLogger({
 	levels: {
@@ -20,23 +29,20 @@ const winstonLogger = createLogger({
 	},
 	format: _format.combine(
 		_format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss:SSS' }),
-		_format.json(), // Use JSON format for logs
-		_format.printf((logObject) => {
-			return `${logObject.timestamp} ${logObject.level}: ${logObject.message}`
-		})
+		_format.json()
 	),
-	defaultMeta: { service: 'life-tracker-backend' }, // Set a default metadata field
+	defaultMeta: { service: 'life-tracker-backend' },
 	transports: [
 		new _transports.File({
-			filename: join(logDirectory, '../../logs/error.log'),
+			filename: join(logDirectory, 'error.jsonl'),
 			level: 'error'
 		}),
 		new _transports.File({
-			filename: join(logDirectory, '../../logs/info.log'),
+			filename: join(logDirectory, 'info.jsonl'),
 			level: 'info'
 		}),
 		new _transports.File({
-			filename: join(logDirectory, '../../logs/combined.log'),
+			filename: join(logDirectory, 'combined.jsonl'),
 			level: 'silly'
 		}),
 		new _transports.Console({
@@ -44,98 +50,99 @@ const winstonLogger = createLogger({
 				_format.colorize(),
 				_format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss.SSS' }),
 				_format.printf((logObject) => {
-					return `${logObject.timestamp} ${logObject.level}: ${logObject.message}`
+					const meta = Object.keys(logObject)
+						.filter((k) => !['timestamp', 'level', 'message', 'service'].includes(k))
+						.reduce((acc, k) => { acc[k] = logObject[k]; return acc }, {} as Record<string, any>)
+					const metaStr = Object.keys(meta).length > 0 ? ` ${JSON.stringify(meta)}` : ''
+					return `${logObject.timestamp} ${logObject.level}: ${logObject.message}${metaStr}`
 				})
 			),
-			level: process.env.NODE_ENV === 'development' ? 'silly' : 'info' // Log all levels in development, else log info and above
+			level: logLevel[process.env.NODE_ENV as keyof typeof logLevel] ?? 'info'
 		})
 	]
 })
 
-// Instantiate betterStackLogger only in production
 let betterStackLogger: Logtail | null = null
 
-function logToWinston (level: string, ...messages: any[]): void {
-	const combinedMessage = messages.join(' ')
-	switch (level) {
-		case 'error':
-			winstonLogger.error(combinedMessage)
-			break
-		case 'warn':
-			winstonLogger.warn(combinedMessage)
-			break
-		case 'info':
-			winstonLogger.info(combinedMessage)
-			break
-		case 'http':
-			winstonLogger.http(combinedMessage)
-			break
-		case 'verbose':
-			winstonLogger.verbose(combinedMessage)
-			break
-		case 'debug':
-			winstonLogger.debug(combinedMessage)
-			break
-		case 'silly':
-			winstonLogger.silly(combinedMessage)
-			break
+function sanitizeContext (context?: Record<string, any>): Record<string, any> | undefined {
+	if (context === undefined) { return context }
+	const sanitized = { ...context }
+	if (sanitized.error instanceof Error) {
+		const err = sanitized.error as Record<string, any>
+		const extracted: Record<string, any> = {
+			message: err.message,
+			stack: err.stack,
+			name: err.name
+		}
+		for (const key of ['code', 'cmd', 'args', 'signal', 'status', 'exitCode', 'stdout', 'stderr', 'path', 'syscall'] as const) {
+			if (err[key] !== undefined && err[key] !== '') {
+				extracted[key] = err[key]
+			}
+		}
+		sanitized.error = extracted
 	}
+	return sanitized
 }
 
-async function logToBetterStack (level: string, ...messages: any[]): Promise<void> {
-	if (process.env.BETTERSTACK_LOG_TOKEN === null || process.env.BETTERSTACK_LOG_TOKEN === undefined || (process.env.NODE_ENV !== 'production' && process.env.NODE_ENV !== 'staging')) {
+const logToBetterStackNonBlocking = (
+	level: 'error' | 'warn' | 'info' | 'debug',
+	message: string,
+	context?: Record<string, any>
+): void => {
+	if ((process.env.NODE_ENV !== 'production' && process.env.NODE_ENV !== 'staging') || (BETTERSTACK_LOG_TOKEN ?? '') === '') {
 		return
 	}
 
-	if (betterStackLogger === null || betterStackLogger === undefined) {
-		betterStackLogger = new Logtail(process.env.BETTERSTACK_LOG_TOKEN)
-	}
-
-	const combinedMessage = messages.join(' ')
-	switch (level) {
-		case 'error':
-			await betterStackLogger.error(combinedMessage)
-			break
-		case 'warn':
-			await betterStackLogger.warn(combinedMessage)
-			break
-		case 'info':
-			await betterStackLogger.info(combinedMessage)
-			break
-		default:
-			await betterStackLogger.debug(combinedMessage)
-	}
-}
-
-function log (level: string, ...messages: unknown[]): void {
-	logToWinston(level, messages)
-	logToBetterStack(level, messages)
-		.catch((error) => {
-			logToWinston('error', `Error logging to BetterStack: ${error instanceof Error ? error.toString() : String(error)}`)
+	if (betterStackLogger === null) {
+		betterStackLogger = new Logtail(BETTERSTACK_LOG_TOKEN, {
+			endpoint: BETTERSTACK_INGESTING_HOST !== undefined && BETTERSTACK_INGESTING_HOST !== ''
+				? `https://${BETTERSTACK_INGESTING_HOST}`
+				: undefined
 		})
+	}
+
+	const sanitizedContext = sanitizeContext(context)
+
+	betterStackLogger[level](message, sanitizedContext).catch((error) => {
+		winstonLogger.error(`Error logging to BetterStack: ${error instanceof Error ? error.toString() : String(error)}`, { error })
+	})
 }
 
 const logger = {
-	error: (...messages: unknown[]) => {
-		log('error', ...messages)
+	error: (message: string, context?: Record<string, any>) => {
+		const sanitized = sanitizeContext(context)
+		winstonLogger.error(message, sanitized)
+		logToBetterStackNonBlocking('error', message, sanitized)
 	},
-	warn: (...messages: unknown[]) => {
-		log('warn', ...messages)
+	warn: (message: string, context?: Record<string, any>) => {
+		const sanitized = sanitizeContext(context)
+		winstonLogger.warn(message, sanitized)
+		logToBetterStackNonBlocking('warn', message, sanitized)
 	},
-	info: (...messages: unknown[]) => {
-		log('info', ...messages)
+	info: (message: string, context?: Record<string, any>) => {
+		const sanitized = sanitizeContext(context)
+		winstonLogger.info(message, sanitized)
+		logToBetterStackNonBlocking('info', message, sanitized)
 	},
-	http: (...messages: unknown[]) => {
-		log('http', ...messages)
+	http: (message: string, context?: Record<string, any>) => {
+		const sanitized = sanitizeContext(context)
+		winstonLogger.http(message, sanitized)
+		logToBetterStackNonBlocking('debug', message, sanitized)
 	},
-	verbose: (...messages: unknown[]) => {
-		log('verbose', ...messages)
+	verbose: (message: string, context?: Record<string, any>) => {
+		const sanitized = sanitizeContext(context)
+		winstonLogger.verbose(message, sanitized)
+		logToBetterStackNonBlocking('debug', message, sanitized)
 	},
-	debug: (...messages: unknown[]) => {
-		log('debug', ...messages)
+	debug: (message: string, context?: Record<string, any>) => {
+		const sanitized = sanitizeContext(context)
+		winstonLogger.debug(message, sanitized)
+		logToBetterStackNonBlocking('debug', message, sanitized)
 	},
-	silly: (...messages: unknown[]) => {
-		log('silly', ...messages)
+	silly: (message: string, context?: Record<string, any>) => {
+		const sanitized = sanitizeContext(context)
+		winstonLogger.silly(message, sanitized)
+		logToBetterStackNonBlocking('debug', message, sanitized)
 	}
 }
 

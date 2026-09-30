@@ -22,7 +22,7 @@ export async function createUser (req: Request, res: Response, next: NextFunctio
 
 	try {
 		// Creating a new admin with the password, userName and email
-		const newUser = await UserModel.create({ password, userName, email })
+		const newUser = await UserModel.create({ password: password as string, userName: userName as string, email: email as string })
 		res.status(201).json({
 			userName: newUser.userName,
 			email: newUser.email
@@ -170,7 +170,7 @@ export async function resetPassword (req: Request, res: Response, next: NextFunc
 		return
 	}
 
-	const user = await UserModel.findOne({ passwordResetCode }).exec()
+	const user = await UserModel.findOne({ passwordResetCode: passwordResetCode as string }).exec()
 
 	if (user === null || user === undefined) {
 		res.status(404).json({ error: 'Password reset code is not valid.' })
