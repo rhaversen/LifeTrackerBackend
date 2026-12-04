@@ -3,6 +3,13 @@ kind: Service
 metadata:
     name: backend-service
     namespace: life-tracker-staging
+    annotations:
+        # Sticky sessions so Socket.IO polling stays on one pod
+        traefik.ingress.kubernetes.io/service.sticky.cookie: "true"
+        traefik.ingress.kubernetes.io/service.sticky.cookie.httponly: "true"
+        traefik.ingress.kubernetes.io/service.sticky.cookie.secure: "true"
+        traefik.ingress.kubernetes.io/service.sticky.cookie.samesite: "lax"
+        traefik.ingress.kubernetes.io/service.sticky.cookie.maxage: "172800"
 spec:
     type: ClusterIP
     selector:
