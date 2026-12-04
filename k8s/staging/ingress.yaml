@@ -5,18 +5,7 @@ metadata:
     namespace: life-tracker-staging
     annotations:
         cert-manager.io/cluster-issuer: letsencrypt-staging
-        # WebSocket support
-        nginx.ingress.kubernetes.io/proxy-http-version: "1.1"
-        nginx.ingress.kubernetes.io/upgrade: "websocket"
-        nginx.ingress.kubernetes.io/connection: "upgrade"
-        # Timeout settings (ensure they exceed Socket.IO's defaults)
-        nginx.ingress.kubernetes.io/proxy-read-timeout: "120"
-        nginx.ingress.kubernetes.io/proxy-send-timeout: "120"
-        # Sticky sessions based on cookies
-        nginx.ingress.kubernetes.io/affinity: "cookie"
-        nginx.ingress.kubernetes.io/session-cookie-max-age: "172800"
-        nginx.ingress.kubernetes.io/session-cookie-same-site: "Lax"
-        nginx.ingress.kubernetes.io/session-cookie-secure: "true"
+        # Sticky sessions are configured on the Service (Traefik reads them there)
 spec:
     ingressClassName: nginx
     tls:
